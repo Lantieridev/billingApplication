@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/C%23-.NET_8-purple?style=flat-square&labelColor=1b1428&logo=csharp" alt="C#">
+  <img src="https://img.shields.io/badge/C%23-.NET_10-purple?style=flat-square&labelColor=1b1428&logo=csharp" alt="C#">
   <img src="https://img.shields.io/badge/Dapper-Micro--ORM-blue?style=flat-square&labelColor=1b1428" alt="Dapper">
   <img src="https://img.shields.io/badge/SQL_Server-Database-CC2927?style=flat-square&labelColor=1b1428&logo=microsoftsqlserver" alt="SQL Server">
   <img src="https://img.shields.io/badge/Tests-58%20passing-brightgreen?style=flat-square&labelColor=1b1428" alt="Tests">
