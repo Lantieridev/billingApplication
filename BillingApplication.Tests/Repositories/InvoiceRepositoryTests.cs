@@ -339,5 +339,27 @@ namespace BillingApplication.Tests.Repositories
             var exists = await _sut.InvoiceNumberExistsAsync("INV-FAIL");
             exists.Should().BeFalse();
         }
+            // Both concurrent transactions start with the same stale NumeroFactura; the repository
+            // must serialize/regenerate inside the transaction instead of failing with a SQL unique
+            // constraint violation.
+        [Fact]
+        public async Task CreateInvoiceTransactionAsync_ConcurrentSameNumeroFactura_AssignsUniqueNumbers()
+        {
+            var (customerId, pmId, productId) = await SetupTestDataAsync();
+            var staleNumber = await _sut.GenerateNextInvoiceNumberAsync();
+
+            var invoice1 = new Invoice { ClienteId = customerId, FormaPagoId = pmId, Fecha = DateTime.Now, NumeroFactura = staleNumber, Subtotal = 10, Total = 10 };
+            var details1 = new List<InvoiceDetail> { new InvoiceDetail { ProductoId = productId, Cantidad = 1, PrecioUnidad = 10, Subtotal = 10 } };
+
+            var invoice2 = new Invoice { ClienteId = customerId, FormaPagoId = pmId, Fecha = DateTime.Now, NumeroFactura = staleNumber, Subtotal = 10, Total = 10 };
+            var details2 = new List<InvoiceDetail> { new InvoiceDetail { ProductoId = productId, Cantidad = 1, PrecioUnidad = 10, Subtotal = 10 } };
+
+            var ids = await Task.WhenAll(
+                _sut.CreateInvoiceTransactionAsync(invoice1, details1),
+                _sut.CreateInvoiceTransactionAsync(invoice2, details2));
+
+            ids.Should().HaveCount(2);
+            invoice1.NumeroFactura.Should().NotBe(invoice2.NumeroFactura);
+        }
     }
 }
