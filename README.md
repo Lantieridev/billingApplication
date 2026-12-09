@@ -47,7 +47,7 @@ Repositories are injected via `Microsoft.Extensions.DependencyInjection` — no 
 ## ⚙️ Setup
 
 1. **Database**: run `billingApplicationsql.sql` against your SQL Server instance to create the `BillingSystem` schema.
-2. **Connection string**: `appsettings.json` defaults to a local `(localdb)\MSSQLLocalDB` instance — point `ConnectionStrings:DefaultConnection` at your own server if you're not using LocalDB.
+2. **Connection string**: `appsettings.json` defaults to a local `(localdb)\MSSQLLocalDB` instance. If you're not using LocalDB, put your local `ConnectionStrings:DefaultConnection` override in an unversioned `appsettings.Development.json` (git-ignored) instead of editing `appsettings.json` directly.
 3. **Run**:
    ```powershell
    dotnet restore
