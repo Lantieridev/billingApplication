@@ -17,5 +17,7 @@ namespace BillingApplication.Data.Interfaces
         Task<int> AddInvoiceDetailAsync(InvoiceDetail detail);
         Task UpdateStockAsync(int productId, int quantity, string operation);
         Task<int> CreateInvoiceTransactionAsync(Invoice invoice, List<InvoiceDetail> details);
+        Task CancelInvoiceAsync(int id);
+        Task<IEnumerable<Invoice>> GetAllAsync(string? estado);
     }
 }

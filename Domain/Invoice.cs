@@ -9,6 +9,9 @@ namespace BillingApplication.Domain.Entities
 {
     public class Invoice
     {
+        public const string EstadoEmitida = "Emitida";
+        public const string EstadoAnulada = "Anulada";
+
         public int Id { get; set; }
         public string NumeroFactura { get; set; } = null!;
         public DateTime Fecha { get; set; } = DateTime.Now;
@@ -16,6 +19,7 @@ namespace BillingApplication.Domain.Entities
         public int FormaPagoId { get; set; }
         public decimal Subtotal { get; set; }
         public decimal Total { get; set; }
+        public string Estado { get; set; } = EstadoEmitida;
 
         // Navigation properties (solo para uso en la aplicación)
         public Customer Customer { get; set; } = null!;

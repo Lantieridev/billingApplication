@@ -112,6 +112,16 @@ namespace BillingApplication.Services
             return await _invoiceRepository.GetAllAsync();
         }
 
+        public async Task<IEnumerable<Invoice>> GetAllInvoicesAsync(string? estado)
+        {
+            return await _invoiceRepository.GetAllAsync(estado);
+        }
+
+        public async Task CancelInvoiceAsync(int id)
+        {
+            await _invoiceRepository.CancelInvoiceAsync(id);
+        }
+
         public async Task<string> GenerateNextInvoiceNumberAsync()
         {
             return await _invoiceRepository.GenerateNextInvoiceNumberAsync();

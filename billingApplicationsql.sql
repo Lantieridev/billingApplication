@@ -61,7 +61,8 @@ CREATE TABLE dbo.Facturas (
     ClienteId       INT             NOT NULL REFERENCES dbo.Clientes(Id),
     FormaPagoId     INT             NOT NULL REFERENCES dbo.FormasPago(Id),
     Subtotal        DECIMAL(18,2)   NOT NULL CHECK (Subtotal >= 0),
-    Total           DECIMAL(18,2)   NOT NULL CHECK (Total >= 0)
+    Total           DECIMAL(18,2)   NOT NULL CHECK (Total >= 0),
+    Estado          NVARCHAR(20)    NOT NULL DEFAULT ('Emitida') CHECK (Estado IN ('Emitida', 'Anulada'))
 );
 GO
 
