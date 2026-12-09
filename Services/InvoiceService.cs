@@ -1,29 +1,44 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Threading.Tasks;
 using BillingApplication.Domain.Entities;
 using BillingApplication.Services.Interfaces;
 using BillingApplication.Data.Interfaces;
+using Microsoft.Extensions.Configuration;
 
 namespace BillingApplication.Services
 {
     public class InvoiceService : IInvoiceService
     {
+        private static readonly decimal[] AllowedVatRates = { 0m, 10.5m, 21m, 27m };
+
         private readonly IInvoiceRepository _invoiceRepository;
         private readonly IProductRepository _productRepository;  // ← INTERFAZ ESPECÍFICA
         private readonly ICustomerRepository _customerRepository;
         private readonly IPaymentMethodRepository _paymentMethodRepository;
+        private readonly decimal _defaultVatRate;
 
         public InvoiceService(
             IInvoiceRepository invoiceRepository,
             IProductRepository productRepository,
             ICustomerRepository customerRepository,
-            IPaymentMethodRepository paymentMethodRepository)
+            IPaymentMethodRepository paymentMethodRepository,
+            IConfiguration? configuration = null)
         {
             _invoiceRepository = invoiceRepository;
             _productRepository = productRepository;
             _customerRepository = customerRepository;
             _paymentMethodRepository = paymentMethodRepository;
+
+            var configuredRate = configuration?["Billing:DefaultVatRate"];
+            _defaultVatRate = string.IsNullOrWhiteSpace(configuredRate)
+                ? 21m
+                : decimal.Parse(configuredRate, CultureInfo.InvariantCulture);
+
+            if (!AllowedVatRates.Contains(_defaultVatRate))
+                throw new ArgumentException($"Tasa de IVA por defecto no permitida: {_defaultVatRate}. Permitidas: 0, 10.5, 21, 27.");
         }
 
         public async Task<Invoice> CreateInvoiceAsync(Invoice invoice, List<InvoiceDetail> details)
@@ -93,13 +108,23 @@ namespace BillingApplication.Services
 
         private void CalculateInvoiceTotals(Invoice invoice, List<InvoiceDetail> details)
         {
-            invoice.Subtotal = 0;
+            invoice.Subtotal = 0m;
+            invoice.Impuesto = 0m;
             foreach (var detail in details)
             {
-                detail.Subtotal = detail.Cantidad * detail.PrecioUnidad;
+                var rate = detail.TasaIva ?? _defaultVatRate;
+                if (!AllowedVatRates.Contains(rate))
+                    throw new ArgumentException($"Tasa de IVA no permitida: {rate}. Permitidas: 0, 10.5, 21, 27.");
+
+                detail.TasaIva = rate;
+                detail.Subtotal = Math.Round(detail.Cantidad * detail.PrecioUnidad, 2, MidpointRounding.AwayFromZero);
+                var lineTax = Math.Round(detail.Subtotal * (rate / 100m), 2, MidpointRounding.AwayFromZero);
                 invoice.Subtotal += detail.Subtotal;
+                invoice.Impuesto += lineTax;
             }
-            invoice.Total = invoice.Subtotal;
+            invoice.Subtotal = Math.Round(invoice.Subtotal, 2, MidpointRounding.AwayFromZero);
+            invoice.Impuesto = Math.Round(invoice.Impuesto, 2, MidpointRounding.AwayFromZero);
+            invoice.Total = Math.Round(invoice.Subtotal + invoice.Impuesto, 2, MidpointRounding.AwayFromZero);
         }
 
         public async Task<Invoice> GetInvoiceByIdAsync(int id)
