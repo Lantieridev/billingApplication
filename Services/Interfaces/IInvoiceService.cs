@@ -15,6 +15,8 @@ namespace BillingApplication.Services.Interfaces
         Task<Invoice> CreateInvoiceAsync(Invoice invoice, List<InvoiceDetail> details);
         Task<Invoice> GetInvoiceByIdAsync(int id);
         Task<IEnumerable<Invoice>> GetAllInvoicesAsync();
+        Task<IEnumerable<Invoice>> GetAllInvoicesAsync(string? estado);
+        Task CancelInvoiceAsync(int id);
         Task<string> GenerateNextInvoiceNumberAsync();
     }
 }

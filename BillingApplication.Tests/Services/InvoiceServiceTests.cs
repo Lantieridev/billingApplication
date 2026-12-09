@@ -277,6 +277,28 @@ namespace BillingApplication.Tests.Services
         }
 
         [Fact]
+        public async Task GetAllInvoicesAsync_WithEstadoFilter_ReturnsFilteredInvoicesFromRepository()
+        {
+            var expectedInvoices = new List<Invoice> { new Invoice { Id = 1, Estado = Invoice.EstadoAnulada } };
+            _invoiceRepoMock.Setup(repo => repo.GetAllAsync(Invoice.EstadoAnulada)).ReturnsAsync(expectedInvoices);
+
+            var result = await _sut.GetAllInvoicesAsync(Invoice.EstadoAnulada);
+
+            result.Should().BeEquivalentTo(expectedInvoices);
+            _invoiceRepoMock.Verify(repo => repo.GetAllAsync(Invoice.EstadoAnulada), Times.Once);
+        }
+
+        [Fact]
+        public async Task CancelInvoiceAsync_CallsRepository()
+        {
+            _invoiceRepoMock.Setup(repo => repo.CancelInvoiceAsync(1)).Returns(Task.CompletedTask);
+
+            await _sut.CancelInvoiceAsync(1);
+
+            _invoiceRepoMock.Verify(repo => repo.CancelInvoiceAsync(1), Times.Once);
+        }
+
+        [Fact]
         public async Task GenerateNextInvoiceNumberAsync_ReturnsStringFromRepository()
         {
             _invoiceRepoMock.Setup(repo => repo.GenerateNextInvoiceNumberAsync()).ReturnsAsync("INV-123");

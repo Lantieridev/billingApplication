@@ -224,16 +224,98 @@ namespace BillingApplication.Tests.Repositories
         }
 
         [Fact]
-        public async Task DeleteAsync_DeletesInvoice()
+        public async Task DeleteAsync_ThrowsNotSupportedException()
         {
             var (customerId, pmId, _) = await SetupTestDataAsync();
             var invoice = new Invoice { ClienteId = customerId, FormaPagoId = pmId, Fecha = DateTime.Now, NumeroFactura = "INV-DEL", Subtotal = 10, Total = 10 };
             var id = await _sut.AddAsync(invoice);
 
-            await _sut.DeleteAsync(id);
+            Func<Task> act = () => _sut.DeleteAsync(id);
+            await act.Should().ThrowAsync<NotSupportedException>();
+        }
 
-            var result = await _sut.GetByIdAsync(id);
-            result.Should().BeNull();
+        [Fact]
+        public async Task CancelInvoiceAsync_CancelsInvoiceAndRestoresStockInTransaction()
+        {
+            var (customerId, pmId, productId) = await SetupTestDataAsync();
+            var invoice = new Invoice
+            {
+                ClienteId = customerId,
+                FormaPagoId = pmId,
+                Fecha = DateTime.Now,
+                NumeroFactura = "INV-CANCEL-1",
+                Subtotal = 30,
+                Total = 30
+            };
+            var details = new List<InvoiceDetail>
+            {
+                new InvoiceDetail { ProductoId = productId, Cantidad = 3, PrecioUnidad = 10, Subtotal = 30 }
+            };
+
+            var id = await _sut.CreateInvoiceTransactionAsync(invoice, details);
+
+            using (var conn = _context.CreateConnection())
+            {
+                var stockAfterCreate = await conn.QuerySingleAsync<int>("SELECT Stock FROM Articulos WHERE Id = @Id", new { Id = productId });
+                stockAfterCreate.Should().Be(97);
+            }
+
+            await _sut.CancelInvoiceAsync(id);
+
+            var cancelled = await _sut.GetByIdAsync(id);
+            cancelled.Should().NotBeNull();
+            cancelled!.Estado.Should().Be(Invoice.EstadoAnulada);
+
+            using (var conn = _context.CreateConnection())
+            {
+                var stockAfterCancel = await conn.QuerySingleAsync<int>("SELECT Stock FROM Articulos WHERE Id = @Id", new { Id = productId });
+                stockAfterCancel.Should().Be(100);
+            }
+        }
+
+        [Fact]
+        public async Task CancelInvoiceAsync_ThrowsWhenAlreadyCancelled()
+        {
+            var (customerId, pmId, productId) = await SetupTestDataAsync();
+            var invoice = new Invoice { ClienteId = customerId, FormaPagoId = pmId, Fecha = DateTime.Now, NumeroFactura = "INV-CANCEL-2", Subtotal = 10, Total = 10 };
+            var details = new List<InvoiceDetail> { new InvoiceDetail { ProductoId = productId, Cantidad = 1, PrecioUnidad = 10, Subtotal = 10 } };
+            var id = await _sut.CreateInvoiceTransactionAsync(invoice, details);
+
+            await _sut.CancelInvoiceAsync(id);
+
+            Func<Task> act = () => _sut.CancelInvoiceAsync(id);
+            await act.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("*anulada*");
+        }
+
+        [Fact]
+        public async Task CancelInvoiceAsync_ThrowsWhenNotFound()
+        {
+            Func<Task> act = () => _sut.CancelInvoiceAsync(99999);
+            await act.Should().ThrowAsync<KeyNotFoundException>();
+        }
+
+        [Fact]
+        public async Task GetAllAsync_FiltersByEstado()
+        {
+            var (customerId, pmId, productId) = await SetupTestDataAsync();
+            var inv1 = new Invoice { ClienteId = customerId, FormaPagoId = pmId, Fecha = DateTime.Now, NumeroFactura = "INV-F1", Subtotal = 10, Total = 10 };
+            var inv2 = new Invoice { ClienteId = customerId, FormaPagoId = pmId, Fecha = DateTime.Now, NumeroFactura = "INV-F2", Subtotal = 20, Total = 20 };
+            var id1 = await _sut.CreateInvoiceTransactionAsync(inv1, new List<InvoiceDetail> { new InvoiceDetail { ProductoId = productId, Cantidad = 1, PrecioUnidad = 10, Subtotal = 10 } });
+            await _sut.CreateInvoiceTransactionAsync(inv2, new List<InvoiceDetail> { new InvoiceDetail { ProductoId = productId, Cantidad = 2, PrecioUnidad = 10, Subtotal = 20 } });
+
+            await _sut.CancelInvoiceAsync(id1);
+
+            var all = (await _sut.GetAllAsync()).ToList();
+            all.Should().HaveCount(2);
+
+            var emitidas = (await _sut.GetAllAsync(Invoice.EstadoEmitida)).ToList();
+            emitidas.Should().HaveCount(1);
+            emitidas[0].NumeroFactura.Should().Be("INV-F2");
+
+            var anuladas = (await _sut.GetAllAsync(Invoice.EstadoAnulada)).ToList();
+            anuladas.Should().HaveCount(1);
+            anuladas[0].NumeroFactura.Should().Be("INV-F1");
         }
 
         [Fact]

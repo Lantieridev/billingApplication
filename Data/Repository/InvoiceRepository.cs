@@ -23,8 +23,8 @@ namespace BillingApplication.Data.Repositories
         {
             using var connection = _context.CreateConnection();
             var sql = @"
-                INSERT INTO Facturas (NumeroFactura, Fecha, ClienteId, FormaPagoId, Subtotal, Total)
-                VALUES (@NumeroFactura, @Fecha, @ClienteId, @FormaPagoId, @Subtotal, @Total);
+                INSERT INTO Facturas (NumeroFactura, Fecha, ClienteId, FormaPagoId, Subtotal, Total, Estado)
+                VALUES (@NumeroFactura, @Fecha, @ClienteId, @FormaPagoId, @Subtotal, @Total, @Estado);
                 SELECT CAST(SCOPE_IDENTITY() as int)";
 
             return await connection.ExecuteScalarAsync<int>(sql, invoice);
@@ -62,8 +62,8 @@ namespace BillingApplication.Data.Repositories
             try
             {
                 var invoiceSql = @"
-                    INSERT INTO Facturas (NumeroFactura, Fecha, ClienteId, FormaPagoId, Subtotal, Total)
-                    VALUES (@NumeroFactura, @Fecha, @ClienteId, @FormaPagoId, @Subtotal, @Total);
+                    INSERT INTO Facturas (NumeroFactura, Fecha, ClienteId, FormaPagoId, Subtotal, Total, Estado)
+                    VALUES (@NumeroFactura, @Fecha, @ClienteId, @FormaPagoId, @Subtotal, @Total, @Estado);
                     SELECT CAST(SCOPE_IDENTITY() as int)";
 
                 var invoiceId = await connection.ExecuteScalarAsync<int>(invoiceSql, invoice, transaction: transaction);
@@ -109,7 +109,7 @@ namespace BillingApplication.Data.Repositories
         // NullReferenceException. Fixed with explicit multi-mapping, same pattern already used
         // below for InvoiceDetail/Product.
         private const string InvoiceWithCustomerAndPaymentMethodSql = @"
-            SELECT f.Id, f.NumeroFactura, f.Fecha, f.ClienteId, f.FormaPagoId, f.Subtotal, f.Total,
+            SELECT f.Id, f.NumeroFactura, f.Fecha, f.ClienteId, f.FormaPagoId, f.Subtotal, f.Total, f.Estado,
                    c.Id, c.Nombre, c.Direccion, c.Telefono, c.Email, c.Activo,
                    pm.Id, pm.Nombre, pm.Activo
             FROM Facturas f
@@ -173,22 +173,26 @@ namespace BillingApplication.Data.Repositories
             return invoice!;
         }
 
-        public async Task<IEnumerable<Invoice>> GetAllAsync()
+        public Task<IEnumerable<Invoice>> GetAllAsync() => GetAllAsync(null);
+
+        public async Task<IEnumerable<Invoice>> GetAllAsync(string? estado)
         {
             using var connection = _context.CreateConnection();
 
             var sql = @"
-                SELECT f.Id, f.NumeroFactura, f.Fecha, f.ClienteId, f.FormaPagoId, f.Subtotal, f.Total,
+                SELECT f.Id, f.NumeroFactura, f.Fecha, f.ClienteId, f.FormaPagoId, f.Subtotal, f.Total, f.Estado,
                        c.Id, c.Nombre, c.Direccion, c.Telefono, c.Email, c.Activo,
                        pm.Id, pm.Nombre, pm.Activo
                 FROM Facturas f
                 INNER JOIN Clientes c ON f.ClienteId = c.Id
                 INNER JOIN FormasPago pm ON f.FormaPagoId = pm.Id
+                WHERE (@Estado IS NULL OR f.Estado = @Estado)
                 ORDER BY f.Fecha DESC";
 
             return await connection.QueryAsync<Invoice, Customer, PaymentMethod, Invoice>(
                 sql,
                 MapInvoiceWithCustomerAndPaymentMethod,
+                new { Estado = estado },
                 splitOn: "Id,Id");
         }
 
@@ -239,18 +243,62 @@ namespace BillingApplication.Data.Repositories
                     ClienteId = @ClienteId, 
                     FormaPagoId = @FormaPagoId, 
                     Subtotal = @Subtotal, 
-                    Total = @Total 
+                    Total = @Total,
+                    Estado = @Estado
                 WHERE Id = @Id";
 
             await connection.ExecuteAsync(sql, invoice);
         }
 
-        public async Task DeleteAsync(int id)
+        public Task DeleteAsync(int id)
+        {
+            throw new NotSupportedException("Las facturas no se pueden eliminar físicamente. Use CancelInvoiceAsync.");
+        }
+
+        public async Task CancelInvoiceAsync(int id)
         {
             using var connection = _context.CreateConnection();
+            connection.Open();
+            using var transaction = connection.BeginTransaction();
 
-            var sql = "DELETE FROM Facturas WHERE Id = @Id";
-            await connection.ExecuteAsync(sql, new { Id = id });
+            try
+            {
+                var estado = await connection.QueryFirstOrDefaultAsync<string>(
+                    "SELECT Estado FROM Facturas WHERE Id = @Id",
+                    new { Id = id },
+                    transaction: transaction);
+
+                if (estado == null)
+                    throw new KeyNotFoundException($"No se encontró la factura con ID {id}.");
+
+                if (estado == Invoice.EstadoAnulada)
+                    throw new InvalidOperationException($"La factura {id} ya se encuentra anulada.");
+
+                var details = await connection.QueryAsync<(int ProductoId, int Cantidad)>(
+                    "SELECT ArticuloId AS ProductoId, Cantidad FROM DetallesFactura WHERE FacturaId = @Id",
+                    new { Id = id },
+                    transaction: transaction);
+
+                foreach (var detail in details)
+                {
+                    await connection.ExecuteAsync(
+                        "UPDATE Articulos SET Stock = Stock + @Cantidad WHERE Id = @ProductoId",
+                        new { detail.Cantidad, detail.ProductoId },
+                        transaction: transaction);
+                }
+
+                await connection.ExecuteAsync(
+                    "UPDATE Facturas SET Estado = @Estado WHERE Id = @Id",
+                    new { Estado = Invoice.EstadoAnulada, Id = id },
+                    transaction: transaction);
+
+                transaction.Commit();
+            }
+            catch
+            {
+                transaction.Rollback();
+                throw;
+            }
         }
     }
 }
