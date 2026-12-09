@@ -57,3 +57,7 @@ coveragereport/
 .idea/
 *.user
 *.suo
+
+# Local configuration overrides (keep appsettings.json tracked)
+appsettings.*.json
+!appsettings.json
