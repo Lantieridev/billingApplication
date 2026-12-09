@@ -61,6 +61,18 @@ namespace BillingApplication.Data.Repositories
 
             try
             {
+                // Ensure NumeroFactura is generated/verified atomically inside the transaction
+                // with UPDLOCK, HOLDLOCK so concurrent transactions cannot collide on the
+                // unique index UX_Facturas_NumeroFactura.
+                if (string.IsNullOrWhiteSpace(invoice.NumeroFactura) ||
+                    await connection.ExecuteScalarAsync<int>(
+                        "SELECT COUNT(1) FROM Facturas WITH (UPDLOCK, HOLDLOCK) WHERE NumeroFactura = @InvoiceNumber",
+                        new { InvoiceNumber = invoice.NumeroFactura },
+                        transaction: transaction) > 0)
+                {
+                    invoice.NumeroFactura = await GenerateNextInvoiceNumberInternalAsync(connection, transaction);
+                }
+
                 var invoiceSql = @"
                     INSERT INTO Facturas (NumeroFactura, Fecha, ClienteId, FormaPagoId, Subtotal, Total, Estado)
                     VALUES (@NumeroFactura, @Fecha, @ClienteId, @FormaPagoId, @Subtotal, @Total, @Estado);
@@ -199,8 +211,13 @@ namespace BillingApplication.Data.Repositories
         public async Task<string> GenerateNextInvoiceNumberAsync()
         {
             using var connection = _context.CreateConnection();
+            return await GenerateNextInvoiceNumberInternalAsync(connection, transaction: null);
+        }
 
+        private static async Task<string> GenerateNextInvoiceNumberInternalAsync(System.Data.IDbConnection connection, System.Data.IDbTransaction? transaction)
+        {
             var prefijo = $"FACT-{DateTime.Now.Year}-";
+            var lockHint = transaction != null ? " WITH (UPDLOCK, HOLDLOCK)" : string.Empty;
 
             // MAX(NumeroFactura) used to do a lexicographic (not numeric) string comparison in SQL
             // Server, so "FACT-2026-9" sorts above "FACT-2026-10" -- past the 9th invoice of a
@@ -209,8 +226,9 @@ namespace BillingApplication.Data.Repositories
             // suffix could leak into this year's numbering. Fetching every number for the current
             // year's prefix and comparing the parsed suffixes in C# avoids both problems.
             var numerosDelAnio = await connection.QueryAsync<string>(
-                "SELECT NumeroFactura FROM Facturas WHERE NumeroFactura LIKE @Prefijo + '%'",
-                new { Prefijo = prefijo });
+                $"SELECT NumeroFactura FROM Facturas{lockHint} WHERE NumeroFactura LIKE @Prefijo + '%'",
+                new { Prefijo = prefijo },
+                transaction: transaction);
 
             var maxNumero = numerosDelAnio
                 .Select(n => int.TryParse(n.Substring(prefijo.Length), out var num) ? num : (int?)null)

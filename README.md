@@ -1,12 +1,25 @@
-# Billing Application | .NET Console System 💳📄
+<p align="center">
+  <img src="docs/images/cover.png" alt="billingApplication: an invoice receipt in console type" width="100%">
+</p>
 
-![C#](https://img.shields.io/badge/C%23-.NET_8-purple?style=for-the-badge&logo=csharp)
-![Dapper](https://img.shields.io/badge/Dapper-Micro--ORM-blue?style=for-the-badge)
-![SQL Server](https://img.shields.io/badge/SQL_Server-Database-CC2927?style=for-the-badge&logo=microsoftsqlserver)
-![Tests](https://img.shields.io/badge/Tests-58%20passing-brightgreen?style=for-the-badge)
-![Coverage](https://img.shields.io/badge/Coverage-100%25-brightgreen?style=for-the-badge)
-![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)
-![CI](https://img.shields.io/github/actions/workflow/status/Lantieridev/billingApplication/ci.yml?branch=billing-console&style=for-the-badge&label=CI)
+<p align="center">
+  <img src="https://img.shields.io/badge/C%23-.NET_10-purple?style=flat-square&labelColor=1b1428&logo=csharp" alt="C#">
+  <img src="https://img.shields.io/badge/Dapper-Micro--ORM-blue?style=flat-square&labelColor=1b1428" alt="Dapper">
+  <img src="https://img.shields.io/badge/SQL_Server-Database-CC2927?style=flat-square&labelColor=1b1428&logo=microsoftsqlserver" alt="SQL Server">
+  <img src="https://img.shields.io/badge/Tests-58%20passing-brightgreen?style=flat-square&labelColor=1b1428" alt="Tests">
+  <img src="https://img.shields.io/badge/Coverage-100%25-brightgreen?style=flat-square&labelColor=1b1428" alt="Coverage">
+  <img src="https://img.shields.io/badge/License-MIT-green?style=flat-square&labelColor=1b1428" alt="License">
+  <img src="https://img.shields.io/github/actions/workflow/status/Lantieridev/billingApplication/ci.yml?branch=billing-console&style=flat-square&labelColor=1b1428&label=CI" alt="CI">
+</p>
+
+<p align="center">
+  <a href="#-features">Features</a> ·
+  <a href="#-architecture">Architecture</a> ·
+  <a href="#-setup">Setup</a> ·
+  <a href="#-testing">Testing</a>
+</p>
+
+---
 
 A console-based billing management system: create invoices, manage a product catalog with stock tracking, and manage customers. Built to demonstrate the Repository pattern and a clean, layered architecture in C#.
 
@@ -34,7 +47,7 @@ Repositories are injected via `Microsoft.Extensions.DependencyInjection` — no 
 ## ⚙️ Setup
 
 1. **Database**: run `billingApplicationsql.sql` against your SQL Server instance to create the `BillingSystem` schema. Incremental migrations are in `migrations/` (e.g. `001_add_factura_estado.sql`).
-2. **Connection string**: `appsettings.json` defaults to a local `(localdb)\MSSQLLocalDB` instance — point `ConnectionStrings:DefaultConnection` at your own server if you're not using LocalDB.
+2. **Connection string**: `appsettings.json` defaults to a local `(localdb)\MSSQLLocalDB` instance. If you're not using LocalDB, put your local `ConnectionStrings:DefaultConnection` override in an unversioned `appsettings.Development.json` (git-ignored) instead of editing `appsettings.json` directly.
 3. **Run**:
    ```powershell
    dotnet restore
