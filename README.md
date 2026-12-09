@@ -24,7 +24,7 @@
 A console-based billing management system: create invoices, manage a product catalog with stock tracking, and manage customers. Built to demonstrate the Repository pattern and a clean, layered architecture in C#.
 
 ## 🚀 Features
-- **Invoices**: create a full invoice (customer + payment method + line items), with per-line stock validation. Invoices are never hard-deleted; they have an `Estado` (`Emitida` / `Anulada`) and can be cancelled via `CancelInvoiceAsync` (which restores product stock in a single transaction). `DeleteAsync` throws `NotSupportedException` (405-equivalent). `GetAllInvoicesAsync(string? estado)` supports filtering by status.
+- **Invoices**: create a full invoice (customer + payment method + line items), with per-line stock validation and server-side VAT calculation (configurable `Billing:DefaultVatRate` in `appsettings.json`, default `21%`, allowed rates: `0`, `10.5`, `21`, `27`, rounded to 2 decimals half-away-from-zero). Invoices are never hard-deleted; they have an `Estado` (`Emitida` / `Anulada`) and can be cancelled via `CancelInvoiceAsync` (which restores product stock in a single transaction). `DeleteAsync` throws `NotSupportedException` (405-equivalent). `GetAllInvoicesAsync(string? estado)` supports filtering by status.
 - **Products**: catalog listing with unit price and stock.
 - **Customers**: listing with contact info.
 
@@ -46,7 +46,7 @@ Repositories are injected via `Microsoft.Extensions.DependencyInjection` — no 
 
 ## ⚙️ Setup
 
-1. **Database**: run `billingApplicationsql.sql` against your SQL Server instance to create the `BillingSystem` schema. Incremental migrations are in `migrations/` (e.g. `001_add_factura_estado.sql`).
+1. **Database**: run `billingApplicationsql.sql` against your SQL Server instance to create the `BillingSystem` schema. Incremental migrations are in `migrations/` (`001_add_factura_estado.sql`, `002_add_vat_columns.sql`).
 2. **Connection string**: `appsettings.json` defaults to a local `(localdb)\MSSQLLocalDB` instance. If you're not using LocalDB, put your local `ConnectionStrings:DefaultConnection` override in an unversioned `appsettings.Development.json` (git-ignored) instead of editing `appsettings.json` directly.
 3. **Run**:
    ```powershell

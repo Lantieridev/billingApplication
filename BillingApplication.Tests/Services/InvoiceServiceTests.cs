@@ -7,6 +7,7 @@ using BillingApplication.Data.Interfaces;
 using Moq;
 using Xunit;
 using FluentAssertions;
+using Microsoft.Extensions.Configuration;
 
 namespace BillingApplication.Tests.Services
 {
@@ -196,7 +197,7 @@ namespace BillingApplication.Tests.Services
 
             // Verify totals were calculated correctly before saving
             _invoiceRepoMock.Verify(repo => repo.CreateInvoiceTransactionAsync(
-                It.Is<Invoice>(i => i.Subtotal == 200m && i.Total == 200m && i.NumeroFactura == "INV-001"),
+                It.Is<Invoice>(i => i.Subtotal == 200m && i.Impuesto == 42m && i.Total == 242m && i.NumeroFactura == "INV-001"),
                 It.Is<List<InvoiceDetail>>(d =>
                     d[0].Subtotal == 100m &&
                     d[1].Subtotal == 100m)
@@ -307,6 +308,104 @@ namespace BillingApplication.Tests.Services
 
             result.Should().Be("INV-123");
             _invoiceRepoMock.Verify(repo => repo.GenerateNextInvoiceNumberAsync(), Times.Once);
+        }
+
+        [Fact]
+        public async Task CreateInvoiceAsync_AppliesDefaultVat21AndRecomputesTotalsServerSide()
+        {
+            var invoice = ValidInvoice();
+            invoice.Subtotal = 999m;
+            invoice.Impuesto = 999m;
+            invoice.Total = 999m;
+            var details = new List<InvoiceDetail>
+            {
+                new InvoiceDetail { ProductoId = 1, Cantidad = 2, PrecioUnidad = 100m, Subtotal = 1m }
+            };
+            _productRepoMock.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(new Product { Id = 1, Stock = 10, PrecioUnitario = 100m });
+            _invoiceRepoMock.Setup(r => r.GenerateNextInvoiceNumberAsync()).ReturnsAsync("FACT-2026-001");
+            _invoiceRepoMock.Setup(r => r.CreateInvoiceTransactionAsync(invoice, details)).ReturnsAsync(1);
+            _invoiceRepoMock.Setup(r => r.GetInvoiceWithDetailsAsync(1)).ReturnsAsync(invoice);
+
+            var result = await _sut.CreateInvoiceAsync(invoice, details);
+
+            details[0].TasaIva.Should().Be(21m);
+            details[0].Subtotal.Should().Be(200m);
+            result.Subtotal.Should().Be(200m);
+            result.Impuesto.Should().Be(42m);
+            result.Total.Should().Be(242m);
+        }
+
+        [Fact]
+        public async Task CreateInvoiceAsync_SupportsPerLineRatesAndHalfAwayFromZeroRounding()
+        {
+            var invoice = ValidInvoice();
+            var details = new List<InvoiceDetail>
+            {
+                new InvoiceDetail { ProductoId = 1, Cantidad = 1, PrecioUnidad = 10.05m, TasaIva = 10.5m }, // 10.05 * 0.105 = 1.05525 -> 1.06
+                new InvoiceDetail { ProductoId = 2, Cantidad = 1, PrecioUnidad = 100m, TasaIva = 0m },      // 0
+                new InvoiceDetail { ProductoId = 3, Cantidad = 1, PrecioUnidad = 100m, TasaIva = 27m }      // 27
+            };
+            _productRepoMock.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(new Product { Id = 1, Stock = 10, PrecioUnitario = 10.05m });
+            _productRepoMock.Setup(r => r.GetByIdAsync(2)).ReturnsAsync(new Product { Id = 2, Stock = 10, PrecioUnitario = 100m });
+            _productRepoMock.Setup(r => r.GetByIdAsync(3)).ReturnsAsync(new Product { Id = 3, Stock = 10, PrecioUnitario = 100m });
+            _invoiceRepoMock.Setup(r => r.GenerateNextInvoiceNumberAsync()).ReturnsAsync("FACT-2026-002");
+            _invoiceRepoMock.Setup(r => r.CreateInvoiceTransactionAsync(invoice, details)).ReturnsAsync(2);
+            _invoiceRepoMock.Setup(r => r.GetInvoiceWithDetailsAsync(2)).ReturnsAsync(invoice);
+
+            var result = await _sut.CreateInvoiceAsync(invoice, details);
+
+            result.Subtotal.Should().Be(210.05m);
+            result.Impuesto.Should().Be(28.06m);
+            result.Total.Should().Be(238.11m);
+        }
+
+        [Fact]
+        public async Task CreateInvoiceAsync_ThrowsWhenVatRateNotAllowed()
+        {
+            var invoice = ValidInvoice();
+            var details = new List<InvoiceDetail>
+            {
+                new InvoiceDetail { ProductoId = 1, Cantidad = 1, PrecioUnidad = 100m, TasaIva = 15m }
+            };
+            _productRepoMock.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(new Product { Id = 1, Stock = 10, PrecioUnitario = 100m });
+            _invoiceRepoMock.Setup(r => r.GenerateNextInvoiceNumberAsync()).ReturnsAsync("FACT-2026-003");
+
+            Func<Task> act = () => _sut.CreateInvoiceAsync(invoice, details);
+            await act.Should().ThrowAsync<Exception>()
+                .WithMessage("*15*");
+        }
+
+        [Fact]
+        public async Task Constructor_UsesConfiguredDefaultVatRateFromConfiguration()
+        {
+            var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["Billing:DefaultVatRate"] = "10.5" })
+                .Build();
+            var sut = new InvoiceService(_invoiceRepoMock.Object, _productRepoMock.Object, _customerRepoMock.Object, _paymentMethodRepoMock.Object, config);
+
+            var invoice = ValidInvoice();
+            var details = new List<InvoiceDetail> { new InvoiceDetail { ProductoId = 1, Cantidad = 1, PrecioUnidad = 100m } };
+            _productRepoMock.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(new Product { Id = 1, Stock = 10, PrecioUnitario = 100m });
+            _invoiceRepoMock.Setup(r => r.GenerateNextInvoiceNumberAsync()).ReturnsAsync("FACT-2026-004");
+            _invoiceRepoMock.Setup(r => r.CreateInvoiceTransactionAsync(invoice, details)).ReturnsAsync(4);
+            _invoiceRepoMock.Setup(r => r.GetInvoiceWithDetailsAsync(4)).ReturnsAsync(invoice);
+
+            var result = await sut.CreateInvoiceAsync(invoice, details);
+
+            details[0].TasaIva.Should().Be(10.5m);
+            result.Impuesto.Should().Be(10.5m);
+            result.Total.Should().Be(110.5m);
+        }
+
+        [Fact]
+        public void Constructor_ThrowsWhenConfiguredDefaultVatRateIsInvalid()
+        {
+            var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["Billing:DefaultVatRate"] = "99" })
+                .Build();
+
+            Action act = () => new InvoiceService(_invoiceRepoMock.Object, _productRepoMock.Object, _customerRepoMock.Object, _paymentMethodRepoMock.Object, config);
+            act.Should().Throw<ArgumentException>().WithMessage("*99*");
         }
     }
 }

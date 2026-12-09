@@ -18,6 +18,7 @@ namespace BillingApplication.Domain.Entities
         public int ClienteId { get; set; }
         public int FormaPagoId { get; set; }
         public decimal Subtotal { get; set; }
+        public decimal Impuesto { get; set; }
         public decimal Total { get; set; }
         public string Estado { get; set; } = EstadoEmitida;
 

@@ -61,6 +61,7 @@ CREATE TABLE dbo.Facturas (
     ClienteId       INT             NOT NULL REFERENCES dbo.Clientes(Id),
     FormaPagoId     INT             NOT NULL REFERENCES dbo.FormasPago(Id),
     Subtotal        DECIMAL(18,2)   NOT NULL CHECK (Subtotal >= 0),
+    Impuesto        DECIMAL(18,2)   NOT NULL DEFAULT (0) CHECK (Impuesto >= 0),
     Total           DECIMAL(18,2)   NOT NULL CHECK (Total >= 0),
     Estado          NVARCHAR(20)    NOT NULL DEFAULT ('Emitida') CHECK (Estado IN ('Emitida', 'Anulada'))
 );
@@ -75,6 +76,7 @@ CREATE TABLE dbo.DetallesFactura (
     ArticuloId      INT             NOT NULL REFERENCES dbo.Articulos(Id),
     Cantidad        INT             NOT NULL CHECK (Cantidad > 0),
     PrecioUnidad    DECIMAL(18,2)   NOT NULL CHECK (PrecioUnidad >= 0),
+    TasaIva         DECIMAL(5,2)    NOT NULL DEFAULT (0) CHECK (TasaIva IN (0, 10.5, 21, 27)),
     Subtotal        DECIMAL(18,2)   NOT NULL CHECK (Subtotal >= 0)
 );
 GO

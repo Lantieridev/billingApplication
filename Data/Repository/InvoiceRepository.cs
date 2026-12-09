@@ -23,8 +23,8 @@ namespace BillingApplication.Data.Repositories
         {
             using var connection = _context.CreateConnection();
             var sql = @"
-                INSERT INTO Facturas (NumeroFactura, Fecha, ClienteId, FormaPagoId, Subtotal, Total, Estado)
-                VALUES (@NumeroFactura, @Fecha, @ClienteId, @FormaPagoId, @Subtotal, @Total, @Estado);
+                INSERT INTO Facturas (NumeroFactura, Fecha, ClienteId, FormaPagoId, Subtotal, Impuesto, Total, Estado)
+                VALUES (@NumeroFactura, @Fecha, @ClienteId, @FormaPagoId, @Subtotal, @Impuesto, @Total, @Estado);
                 SELECT CAST(SCOPE_IDENTITY() as int)";
 
             return await connection.ExecuteScalarAsync<int>(sql, invoice);
@@ -34,8 +34,8 @@ namespace BillingApplication.Data.Repositories
         {
             using var connection = _context.CreateConnection();
             var sql = @"
-                INSERT INTO DetallesFactura (FacturaId, ArticuloId, Cantidad, PrecioUnidad, Subtotal)
-                VALUES (@FacturaId, @ProductoId, @Cantidad, @PrecioUnidad, @Subtotal);
+                INSERT INTO DetallesFactura (FacturaId, ArticuloId, Cantidad, PrecioUnidad, TasaIva, Subtotal)
+                VALUES (@FacturaId, @ProductoId, @Cantidad, @PrecioUnidad, ISNULL(@TasaIva, 0), @Subtotal);
                 SELECT CAST(SCOPE_IDENTITY() as int)";
 
             return await connection.ExecuteScalarAsync<int>(sql, detail);
@@ -74,8 +74,8 @@ namespace BillingApplication.Data.Repositories
                 }
 
                 var invoiceSql = @"
-                    INSERT INTO Facturas (NumeroFactura, Fecha, ClienteId, FormaPagoId, Subtotal, Total, Estado)
-                    VALUES (@NumeroFactura, @Fecha, @ClienteId, @FormaPagoId, @Subtotal, @Total, @Estado);
+                    INSERT INTO Facturas (NumeroFactura, Fecha, ClienteId, FormaPagoId, Subtotal, Impuesto, Total, Estado)
+                    VALUES (@NumeroFactura, @Fecha, @ClienteId, @FormaPagoId, @Subtotal, @Impuesto, @Total, @Estado);
                     SELECT CAST(SCOPE_IDENTITY() as int)";
 
                 var invoiceId = await connection.ExecuteScalarAsync<int>(invoiceSql, invoice, transaction: transaction);
@@ -84,8 +84,8 @@ namespace BillingApplication.Data.Repositories
                 {
                     detail.FacturaId = invoiceId;
                     var detailSql = @"
-                        INSERT INTO DetallesFactura (FacturaId, ArticuloId, Cantidad, PrecioUnidad, Subtotal)
-                        VALUES (@FacturaId, @ProductoId, @Cantidad, @PrecioUnidad, @Subtotal);
+                        INSERT INTO DetallesFactura (FacturaId, ArticuloId, Cantidad, PrecioUnidad, TasaIva, Subtotal)
+                        VALUES (@FacturaId, @ProductoId, @Cantidad, @PrecioUnidad, ISNULL(@TasaIva, 0), @Subtotal);
                         SELECT CAST(SCOPE_IDENTITY() as int)";
 
                     await connection.ExecuteScalarAsync<int>(detailSql, detail, transaction: transaction);
@@ -121,7 +121,7 @@ namespace BillingApplication.Data.Repositories
         // NullReferenceException. Fixed with explicit multi-mapping, same pattern already used
         // below for InvoiceDetail/Product.
         private const string InvoiceWithCustomerAndPaymentMethodSql = @"
-            SELECT f.Id, f.NumeroFactura, f.Fecha, f.ClienteId, f.FormaPagoId, f.Subtotal, f.Total, f.Estado,
+            SELECT f.Id, f.NumeroFactura, f.Fecha, f.ClienteId, f.FormaPagoId, f.Subtotal, f.Impuesto, f.Total, f.Estado,
                    c.Id, c.Nombre, c.Direccion, c.Telefono, c.Email, c.Activo,
                    pm.Id, pm.Nombre, pm.Activo
             FROM Facturas f
@@ -166,7 +166,7 @@ namespace BillingApplication.Data.Repositories
                 // aliasing DetalleFactura's own Id avoids ambiguity in Dapper's splitOn boundary,
                 // which otherwise treats the very first "Id" column (df.Id) as the split point.
                 var details = await connection.QueryAsync<InvoiceDetail, Product, InvoiceDetail>(
-                    @"SELECT df.Id AS DetalleId, df.FacturaId, df.ArticuloId AS ProductoId, df.Cantidad, df.PrecioUnidad, df.Subtotal,
+                    @"SELECT df.Id AS DetalleId, df.FacturaId, df.ArticuloId AS ProductoId, df.Cantidad, df.PrecioUnidad, df.TasaIva, df.Subtotal,
                              p.Id, p.Codigo, p.Nombre, p.Descripcion, p.PrecioUnitario, p.Stock, p.Activo
                       FROM DetallesFactura df
                       INNER JOIN Articulos p ON df.ArticuloId = p.Id
@@ -192,7 +192,7 @@ namespace BillingApplication.Data.Repositories
             using var connection = _context.CreateConnection();
 
             var sql = @"
-                SELECT f.Id, f.NumeroFactura, f.Fecha, f.ClienteId, f.FormaPagoId, f.Subtotal, f.Total, f.Estado,
+                SELECT f.Id, f.NumeroFactura, f.Fecha, f.ClienteId, f.FormaPagoId, f.Subtotal, f.Impuesto, f.Total, f.Estado,
                        c.Id, c.Nombre, c.Direccion, c.Telefono, c.Email, c.Activo,
                        pm.Id, pm.Nombre, pm.Activo
                 FROM Facturas f
@@ -261,6 +261,7 @@ namespace BillingApplication.Data.Repositories
                     ClienteId = @ClienteId, 
                     FormaPagoId = @FormaPagoId, 
                     Subtotal = @Subtotal, 
+                    Impuesto = @Impuesto,
                     Total = @Total,
                     Estado = @Estado
                 WHERE Id = @Id";
