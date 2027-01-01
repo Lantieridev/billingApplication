@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <!-- Keep FluentAssertions from copying its AI skill files into the repository on local builds. -->
+    <FluentAssertionsSkill>false</FluentAssertionsSkill>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
