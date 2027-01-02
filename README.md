@@ -66,4 +66,14 @@ dotnet test
 University project focused on the Repository pattern and separation of concerns (Data / Domain / Services) in C#.
 
 ---
+## Pre-commit Hooks
+
+Enable the versioned pre-commit hook (secret scan and `dotnet build` on staged `.cs`/`.csproj`/`.sln` changes) once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+---
+
 *Developed by [Martin Lantieri](https://github.com/Lantieridev) - 2026*
