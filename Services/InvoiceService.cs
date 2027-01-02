@@ -60,7 +60,8 @@ namespace BillingApplication.Services
                 throw new InvalidOperationException($"Forma de pago con ID {invoice.FormaPagoId} no encontrada o inactiva.");
             }
 
-            // Validar stock para cada producto
+            // Validar stock para cada producto (acumulando cantidades si el mismo producto aparece en más de un detalle)
+            var requestedQuantities = new Dictionary<int, int>();
             foreach (var detail in details)
             {
                 if (detail.Cantidad <= 0)
@@ -73,7 +74,12 @@ namespace BillingApplication.Services
                 {
                     throw new InvalidOperationException($"Producto con ID {detail.ProductoId} no encontrado.");
                 }
-                if (product.Stock < detail.Cantidad)
+
+                requestedQuantities.TryGetValue(detail.ProductoId, out var currentQty);
+                var totalRequested = currentQty + detail.Cantidad;
+                requestedQuantities[detail.ProductoId] = totalRequested;
+
+                if (product.Stock < totalRequested)
                 {
                     throw new InvalidOperationException($"Stock insuficiente. Disponible: {product.Stock}");
                 }

@@ -407,5 +407,25 @@ namespace BillingApplication.Tests.Services
             Action act = () => new InvoiceService(_invoiceRepoMock.Object, _productRepoMock.Object, _customerRepoMock.Object, _paymentMethodRepoMock.Object, config);
             act.Should().Throw<ArgumentException>().WithMessage("*99*");
         }
+
+        [Fact]
+        public async Task CreateInvoiceAsync_DuplicateProductExceedingStock_ThrowsInvalidOperationException()
+        {
+            var invoice = ValidInvoice();
+            var details = new List<InvoiceDetail>
+            {
+                new InvoiceDetail { ProductoId = 1, Cantidad = 3 },
+                new InvoiceDetail { ProductoId = 1, Cantidad = 3 }
+            };
+
+            _customerRepoMock.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(new Customer { Id = 1, Activo = true });
+            _paymentMethodRepoMock.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(new PaymentMethod { Id = 1, Activo = true });
+            _productRepoMock.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(new Product { Id = 1, PrecioUnitario = 10m, Stock = 5, Activo = true });
+
+            Func<Task> act = () => _sut.CreateInvoiceAsync(invoice, details);
+
+            await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*Stock insuficiente*");
+            _invoiceRepoMock.Verify(r => r.CreateInvoiceTransactionAsync(It.IsAny<Invoice>(), It.IsAny<List<InvoiceDetail>>()), Times.Never);
+        }
     }
 }
